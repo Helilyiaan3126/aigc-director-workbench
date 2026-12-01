@@ -1,0 +1,23 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "启动 AIGC Director Workbench 总控台",
+      "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./start-workbench.ps1",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+    },
+    {
+      "name": "停止 AIGC Director Workbench",
+      "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./stop-workbench.ps1",
+      "icon": "configure",
+      "runOnWorktreeCreate": false
+    },
+    {
+      "name": "全链路自检与单测",
+      "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/health-check.ps1",
+      "icon": "test",
+      "runOnWorktreeCreate": false
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+# GitHub Actions CI Template
+# To enable CI on GitHub, copy this file to `.github/workflows/ci.yml`
+# using an account or token that has the `workflow` scope.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  isolated-tests-and-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Studio Bridge Contract & E2E Tests
+        run: node --test bridge/tests/bridge.test.ts bridge/tests/e2e-journey.test.ts
+
+      - name: Run Studio-Ext Unit Tests
+        run: node --test web/tests/studio-ext/agent-defaults.test.ts web/tests/studio-ext/schema-and-cards.test.ts
+
+      - name: Run Repository Hygiene Gate
+        run: python scripts/check_hygiene.py --root .

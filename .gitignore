@@ -1,0 +1,60 @@
+# Dependencies & Build Outputs
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+.vite/
+.turbo/
+.next/
+out/
+coverage/
+.source/
+*.tsbuildinfo
+
+# Python Virtual Environments & Caches
+.venv/
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & Environment Files
+.env
+.env.*
+!.env.example
+.secrets
+*.key
+*.pem
+*.pfx
+*cookie*
+id_rsa*
+id_ed25519*
+
+# Local Workbench Runtime, Logs & Demo Studio Data
+.workbench-runtime.json
+.workbench-logs/
+demo_studio/
+data/
+90_sandbox/
+.scratch/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Upstream Generated Plugin Assets
+web/public/plugins
+plugins/canvas/*/dist
+plugins/canvas/*/node_modules
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+t3.json
