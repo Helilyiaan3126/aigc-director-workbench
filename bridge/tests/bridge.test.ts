@@ -951,6 +951,78 @@ describe("Studio Bridge Vertical Slice (Issues 01–07)", () => {
         assert.deepEqual(restored.data.card.missingSlotKeys, ["image2"]);
     });
 
+    test("dispatch repairs a damaged frozen reference before passing it to the engine", async () => {
+        const projectDir = path.join(studioRoot, "projects", "seed-proj");
+        const bytes = Buffer.from("original dispatch reference");
+        const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+        const blobsDir = path.join(projectDir, ".workbench", "frozen-blobs");
+        await fs.mkdir(blobsDir, { recursive: true });
+        const blob = path.join(blobsDir, `${digest}.png`);
+        await fs.writeFile(blob, "damaged copy");
+        await fs.writeFile(path.join(projectDir, "assets", "dispatch.png"), bytes);
+        const cards = "/api/projects/seed-proj/cards";
+        const created = await apiJson<{ card: VideoCard }>(bridgeUrl, cards, {
+            method: "POST",
+            body: JSON.stringify({ slots: { image1: "assets/dispatch.png" } }),
+        });
+        assert.equal(created.status, 201);
+        const result = await apiJson<{ candidate: VideoCard["candidates"][number] }>(
+            bridgeUrl, `${cards}/${created.data.card.id}/dispatch`, { method: "POST" },
+        );
+        assert.equal(result.status, 200);
+        const { engineBatchId } = result.data.candidate;
+        assert.ok(engineBatchId);
+        assert.deepEqual(fakeEngine.state.batches.get(engineBatchId)?.spec.refs, { image1: blob });
+        assert.deepEqual(await fs.readFile(blob), bytes);
+    });
+
+    test("reroll restores only the original bytes of a missing or damaged frozen reference", async () => {
+        const projectDir = path.join(studioRoot, "projects", "seed-proj");
+        const original = path.join(projectDir, "assets", "reroll.png");
+        const bytes = Buffer.from("original reroll reference");
+        await fs.writeFile(original, bytes);
+        const cards = "/api/projects/seed-proj/cards";
+        const created = await apiJson<{ card: VideoCard }>(bridgeUrl, cards, {
+            method: "POST",
+            body: JSON.stringify({ slots: { image1: "assets/reroll.png" } }),
+        });
+        assert.equal(created.status, 201);
+        const cardUrl = `${cards}/${created.data.card.id}`;
+        const first = await apiJson<{ card: VideoCard; candidate: VideoCard["candidates"][number] }>(
+            bridgeUrl, `${cardUrl}/dispatch`, { method: "POST" },
+        );
+        assert.equal(first.status, 200);
+        const ref = first.data.candidate.frozenRun.references[0];
+        const blob = path.join(projectDir, ref.frozenBlobRelPath);
+        const reroll = { method: "POST", body: JSON.stringify({ rerollFromCandidateId: first.data.candidate.id }) };
+        await fs.unlink(blob);
+        await fs.writeFile(original, "redrawn reference");
+        const before = fakeEngine.state.requests.length;
+        async function expectRefusal() {
+            const failed = await apiJson<{ error: string }>(bridgeUrl, `${cardUrl}/dispatch`, reroll);
+            assert.equal(failed.status, 400);
+            assert.match(failed.data.error, /image1/);
+        }
+        await expectRefusal();
+        await assert.rejects(fs.access(blob), { code: "ENOENT" });
+        await fs.writeFile(blob, "damaged copy");
+        await expectRefusal();
+        await fs.unlink(original);
+        await expectRefusal();
+        assert.equal(fakeEngine.state.requests.length, before);
+        const unchanged = await apiJson<{ card: VideoCard }>(bridgeUrl, cardUrl);
+        assert.equal(unchanged.data.card.revision, first.data.card.revision);
+        assert.deepEqual(unchanged.data.card.candidates, first.data.card.candidates);
+
+        await fs.writeFile(original, bytes);
+        await fs.unlink(blob);
+        const restored = await apiJson<{ candidate: VideoCard["candidates"][number] }>(bridgeUrl, `${cardUrl}/dispatch`, reroll);
+        assert.equal(restored.status, 200);
+        assert.equal(restored.data.candidate.status, "running");
+        assert.deepEqual(restored.data.candidate.frozenRun.references, [ref]);
+        assert.deepEqual(await fs.readFile(blob), bytes);
+    });
+
     test("Issue 07: Shot Board natural ordering, free-card filtering, canvas linkage, status sync, and 2K upscale", async () => {
         // Create S10, S02, S01 cards (plus existing free card_ref_check & card_lifecycle without shotId)
         await apiJson(bridgeUrl, "/api/projects/demo-film/cards", {
