@@ -85,7 +85,7 @@ flowchart LR
 - **SPA（Single-Page Application，单页应用）**：运行在浏览器里的前端程序，无法直接访问本机文件系统，因此需要本地轻量桥接层。
 - **Studio Bridge（工作室桥接服务）**：本仓库 `bridge/` 内置的零依赖 Node TypeScript HTTP 服务（默认 `:17373`），负责在浏览器、磁盘项目目录与本地引擎之间做受控中转，并强制校验路径穿越（Path Traversal）。
 - **Profile Schema（工作流能力清单）**：引擎端与 `*.api.json` 成对维护的 JSON 声明，规定了媒体类型（`video`/`image`/`upscale`）、有序输入槽位（`slots`）、合法参数控件（`params`）及前端防呆提示（`hints`）。
-- **Frozen Blob（内容寻址冻结素材块）**：按文件字节 `SHA-256` 哈希命名去重落盘的参考图快照，确保后续原位改图或删图不破坏历史生成记录的真实性。
+- **Frozen Blob（内容寻址冻结素材块）**：按文件字节 `SHA-256` 哈希命名去重落盘的参考图快照。重开历史候选时，Bridge 会校验快照。若副本丢失或损坏，只有原素材仍匹配记录的哈希才能恢复，否则 Bridge 会指出需要找回的参考槽位。
 - **MCP（Model Context Protocol，模型上下文协议）**：`canvas-agent/` 暴露给 Codex / Claude Code 的工具协议，让外部 AI 编程助手可以读写画布节点。
 
 四条关键设计约束（完整决策记录见 `docs/adr/`）：

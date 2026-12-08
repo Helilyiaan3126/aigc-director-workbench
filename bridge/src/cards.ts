@@ -256,6 +256,35 @@ export async function deleteCard(
     return { ok: true };
 }
 
+async function ensureFrozenReference(projectDir: string, blobsDir: string, ref: FrozenReference): Promise<void> {
+    if (!/^[a-f0-9]{64}$/.test(ref.sha256) || ref.frozenBlobFile !== ref.sha256 + path.extname(ref.frozenBlobFile)) {
+        throw new HttpError(400, `槽位 '${ref.slotKey}' 的冻结文件名与 SHA-256 记录不符`);
+    }
+    const blob = path.join(blobsDir, ref.frozenBlobFile);
+    try {
+        if (await sha256File(blob) === ref.sha256) return;
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+
+    const source = resolveSafeInside(projectDir, ref.originalRelPath);
+    const staged = path.join(blobsDir, `.freeze-${crypto.randomUUID()}.tmp`);
+    try {
+        await fs.copyFile(source, staged);
+        if (await sha256File(staged) !== ref.sha256) {
+            throw new HttpError(400, `槽位 '${ref.slotKey}' 的素材与冻结记录不符：${ref.originalRelPath}`);
+        }
+        await fs.rename(staged, blob);
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+            throw new HttpError(400, `槽位 '${ref.slotKey}' 缺少恢复冻结参考所需的素材：${ref.originalRelPath}`);
+        }
+        throw err;
+    } finally {
+        await fs.rm(staged, { force: true });
+    }
+}
+
 export async function freezeRun(
     projectDir: string,
     card: VideoCard,
@@ -280,29 +309,8 @@ export async function freezeRun(
             throw new HttpError(404, `找不到要重开的候选版本: ${options.rerollFromCandidateId}`);
         }
         const prev = source.frozenRun;
-        const references: FrozenReference[] = [];
         for (const ref of prev.references) {
-            const blobAbs = path.join(blobsDir, ref.frozenBlobFile);
-            let blobExists = false;
-            try {
-                const st = await fs.stat(blobAbs);
-                blobExists = st.isFile();
-            } catch {
-                blobExists = false;
-            }
-            if (!blobExists) {
-                // Fallback only if frozen blob missing and original live file still exists
-                const origAbs = resolveSafeInside(projectDir, ref.originalRelPath);
-                try {
-                    await fs.copyFile(origAbs, blobAbs);
-                } catch {
-                    throw new HttpError(
-                        400,
-                        `冻结参考文件缺失且原文件不可用: ${ref.frozenBlobFile}`,
-                    );
-                }
-            }
-            references.push({ ...ref });
+            await ensureFrozenReference(projectDir, blobsDir, ref);
         }
 
         return {
@@ -314,7 +322,7 @@ export async function freezeRun(
                 ...(options.paramOverrides || {}),
             },
             seed,
-            references,
+            references: prev.references,
         };
     }
 
@@ -341,27 +349,16 @@ export async function freezeRun(
         const ext = path.extname(absPath).toLowerCase() || ".bin";
         const frozenBlobFile = `${sha256}${ext}`;
         const frozenBlobRelPath = `.workbench/frozen-blobs/${frozenBlobFile}`;
-        const blobAbs = path.join(blobsDir, frozenBlobFile);
-
-        try {
-            await fs.access(blobAbs);
-        } catch (err) {
-            if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-                const bytes = await fs.readFile(absPath);
-                await atomicWriteBytes(blobAbs, bytes);
-            } else {
-                throw err;
-            }
-        }
-
-        references.push({
+        const ref: FrozenReference = {
             slotKey,
             originalRelPath: normRel,
             sha256,
             frozenBlobRelPath,
             frozenBlobFile,
             mediaType: inferMediaType(ext),
-        });
+        };
+        await ensureFrozenReference(projectDir, blobsDir, ref);
+        references.push(ref);
     }
 
     return {
